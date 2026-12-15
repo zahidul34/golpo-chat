@@ -13,81 +13,48 @@
       min-height: 100dvh;
       display: flex;
       justify-content: center;
-      padding: 12px;
+      padding: 10px;
     }
     .app {
       width: 100%;
       max-width: 720px;
-      height: calc(100dvh - 24px);
-      min-height: 540px;
+      height: calc(100dvh - 20px);
+      min-height: 520px;
       background: #1e293b;
       border: 1px solid #334155;
-      border-radius: 16px;
-      padding: 16px;
+      border-radius: 14px;
+      padding: 14px;
       display: flex;
       flex-direction: column;
-      gap: 12px;
-      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+      gap: 10px;
     }
-    .header {
+    .top {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 10px;
-      flex-wrap: wrap;
+      gap: 8px;
     }
-    h1 {
-      font-size: 1.5rem;
-      color: #38bdf8;
-    }
-    .online-badge {
-      display: inline-flex;
-      align-items: center;
-      gap: 7px;
+    h1 { font-size: 1.4rem; color: #38bdf8; }
+    .online-box {
       background: #0f172a;
       border: 1px solid #334155;
-      color: #e2e8f0;
+      color: #4ade80;
       padding: 6px 12px;
       border-radius: 999px;
       font-size: 0.85rem;
       font-weight: 600;
     }
-    .dot {
-      width: 9px;
-      height: 9px;
-      border-radius: 50%;
-      background: #22c55e;
-      box-shadow: 0 0 8px #22c55e;
-    }
-    .controls {
-      display: flex;
-      gap: 8px;
-      flex-wrap: wrap;
-    }
+    .controls { display: flex; gap: 8px; flex-wrap: wrap; }
     select, button, input {
       border-radius: 10px;
       border: 1px solid #475569;
       font-size: 0.95rem;
       padding: 10px 12px;
     }
-    select {
-      background: #0f172a;
-      color: #f8fafc;
-      flex: 1;
-      min-width: 150px;
-    }
-    button {
-      cursor: pointer;
-      font-weight: 600;
-      background: #0284c7;
-      color: #fff;
-      border: none;
-    }
-    button:hover:not(:disabled) { background: #0369a1; }
+    select { background: #0f172a; color: #f8fafc; flex: 1; min-width: 140px; }
+    button { cursor: pointer; font-weight: 600; background: #0284c7; color: #fff; border: none; }
     button.secondary { background: #475569; }
-    button.secondary:hover:not(:disabled) { background: #334155; }
     button.danger { background: #dc2626; }
-    button.danger:hover:not(:disabled) { background: #b91c1c; }
     button:disabled { opacity: 0.45; cursor: not-allowed; }
     .status {
       font-size: 0.9rem;
@@ -95,7 +62,6 @@
       padding: 8px 12px;
       background: #0f172a;
       border-radius: 10px;
-      border: 1px solid #334155;
     }
     .messages {
       flex: 1;
@@ -104,55 +70,30 @@
       background: #0f172a;
       border: 1px solid #334155;
       border-radius: 12px;
-      padding: 14px;
+      padding: 12px;
       display: flex;
       flex-direction: column;
-      gap: 10px;
+      gap: 8px;
     }
     .msg {
       max-width: 82%;
-      padding: 10px 14px;
+      padding: 10px 13px;
       border-radius: 12px;
       line-height: 1.45;
       word-break: break-word;
-      font-size: 0.98rem;
     }
-    .me {
-      align-self: flex-end;
-      background: #0284c7;
-      color: #fff;
-    }
-    .them {
-      align-self: flex-start;
-      background: #334155;
-      color: #f8fafc;
-    }
-    .system {
-      align-self: center;
-      background: transparent;
-      color: #94a3b8;
-      font-size: 0.85rem;
-      text-align: center;
-    }
-    .composer {
-      display: flex;
-      gap: 8px;
-    }
-    input {
-      flex: 1;
-      background: #0f172a;
-      color: #f8fafc;
-    }
+    .me { align-self: flex-end; background: #0284c7; color: #fff; }
+    .them { align-self: flex-start; background: #334155; color: #f8fafc; }
+    .system { align-self: center; background: transparent; color: #94a3b8; font-size: 0.85rem; }
+    .composer { display: flex; gap: 8px; }
+    input { flex: 1; background: #0f172a; color: #f8fafc; }
   </style>
 </head>
 <body>
   <div class="app">
-    <div class="header">
+    <div class="top">
       <h1>Golpo</h1>
-      <div class="online-badge">
-        <span class="dot"></span>
-        <span id="onlineCount">0 online</span>
-      </div>
+      <div id="onlineCount" class="online-box">0 online</div>
     </div>
 
     <div class="controls">
@@ -176,4 +117,105 @@
     <div id="messages" class="messages"></div>
 
     <form id="form" class="composer">
-      <input id="input" type="text" maxlength="1000" placeholder
+      <input id="input" type="text" maxlength="1000" placeholder="Type a message..." disabled autocomplete="off" />
+      <button id="sendBtn" type="submit" disabled>Send</button>
+    </form>
+  </div>
+
+  <script>
+    const proto = location.protocol === "https:" ? "wss:" : "ws:";
+    const ws = new WebSocket(`${proto}//${location.host}`);
+
+    const divisionEl = document.getElementById("division");
+    const onlineCountEl = document.getElementById("onlineCount");
+    const startBtn = document.getElementById("startBtn");
+    const skipBtn = document.getElementById("skipBtn");
+    const leaveBtn = document.getElementById("leaveBtn");
+    const statusEl = document.getElementById("status");
+    const messagesEl = document.getElementById("messages");
+    const formEl = document.getElementById("form");
+    const inputEl = document.getElementById("input");
+    const sendBtn = document.getElementById("sendBtn");
+
+    let matched = false;
+
+    function addMsg(text, cls) {
+      const div = document.createElement("div");
+      div.className = `msg ${cls}`;
+      div.textContent = text;
+      messagesEl.appendChild(div);
+      messagesEl.scrollTop = messagesEl.scrollHeight;
+    }
+
+    function setChatEnabled(enabled) {
+      matched = enabled;
+      inputEl.disabled = !enabled;
+      sendBtn.disabled = !enabled;
+      skipBtn.disabled = !enabled;
+      if (enabled) inputEl.focus();
+    }
+
+    startBtn.addEventListener("click", () => {
+      messagesEl.innerHTML = "";
+      leaveBtn.disabled = false;
+      setChatEnabled(false);
+      statusEl.textContent = "Searching for a partner...";
+      ws.send(JSON.stringify({ type: "find", division: divisionEl.value }));
+    });
+
+    skipBtn.addEventListener("click", () => {
+      if (!matched) return;
+      setChatEnabled(false);
+      statusEl.textContent = "Skipping to next person...";
+      ws.send(JSON.stringify({ type: "skip" }));
+    });
+
+    leaveBtn.addEventListener("click", () => {
+      ws.send(JSON.stringify({ type: "leave" }));
+      setChatEnabled(false);
+      leaveBtn.disabled = true;
+      statusEl.textContent = "You left the chat.";
+      addMsg("You left the chat.", "system");
+    });
+
+    formEl.addEventListener("submit", (e) => {
+      e.preventDefault();
+      if (!matched) return;
+      const text = inputEl.value.trim();
+      if (!text) return;
+      ws.send(JSON.stringify({ type: "message", text }));
+      addMsg(text, "me");
+      inputEl.value = "";
+    });
+
+    ws.addEventListener("message", (event) => {
+      let data;
+      try { data = JSON.parse(event.data); } catch { return; }
+
+      if (data.type === "online") {
+        onlineCountEl.textContent = `${Number(data.count) || 0} online`;
+      } else if (data.type === "waiting") {
+        setChatEnabled(false);
+        statusEl.textContent = data.message || "Looking for someone to chat with...";
+      } else if (data.type === "matched") {
+        setChatEnabled(true);
+        leaveBtn.disabled = false;
+        statusEl.textContent = "Connected with a random stranger!";
+        addMsg("Connected! Say hello.", "system");
+      } else if (data.type === "message") {
+        addMsg(data.text, "them");
+      } else if (data.type === "left") {
+        setChatEnabled(false);
+        statusEl.textContent = data.message || "Chat ended.";
+        addMsg(data.message || "Chat ended.", "system");
+      }
+    });
+
+    ws.addEventListener("close", () => {
+      setChatEnabled(false);
+      leaveBtn.disabled = true;
+      statusEl.textContent = "Connection closed. Refresh to reconnect.";
+    });
+  </script>
+</body>
+</html>
