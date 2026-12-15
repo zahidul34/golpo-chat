@@ -14,18 +14,14 @@ const valid = new Set(["Any division", "Dhaka", "Chattogram", "Rajshahi", "Khuln
 const waiting = new Map(), partners = new Map();
 const send = (s, o) => { if (s && s.readyState === WebSocket.OPEN) s.send(JSON.stringify(o)); };
 
-function getOnlineCount() {
+function broadcastOnline() {
   let count = 0;
   for (const client of wss.clients) {
     if (client.readyState === WebSocket.OPEN) count++;
   }
-  return count;
-}
-
-function broadcastOnline() {
-  const payload = JSON.stringify({ type: "online", count: getOnlineCount() });
+  const msg = JSON.stringify({ type: "online", count });
   for (const client of wss.clients) {
-    if (client.readyState === WebSocket.OPEN) client.send(payload);
+    if (client.readyState === WebSocket.OPEN) client.send(msg);
   }
 }
 
@@ -79,7 +75,6 @@ wss.on("connection", (s) => {
   s.division = "Any division";
   s.dead = false;
   s.on("pong", () => { s.dead = false; });
-  send(s, { type: "online", count: getOnlineCount() });
   broadcastOnline();
 
   s.on("message", (raw) => {
