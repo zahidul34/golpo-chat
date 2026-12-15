@@ -1,0 +1,29 @@
+const express=require("express"),http=require("http"),WebSocket=require("ws"),path=require("path");
+const app=express(),server=http.createServer(app),wss=new WebSocket.Server({server});
+app.use(express.static(path.join(__dirname,"public")));
+app.get("/health",(_,res)=>res.json({ok:true}));
+const valid=new Set(["Any division","Dhaka","Chattogram","Rajshahi","Khulna","Barishal","Sylhet","Rangpur","Mymensingh"]);
+const waiting=new Map(),partners=new Map();
+const send=(s,o)=>{if(s&&s.readyState===WebSocket.OPEN)s.send(JSON.stringify(o));};
+function dequeue(s){for(const [k,v] of waiting)if(v===s)waiting.delete(k);}
+function end(s,msg="Your chat partner left."){const p=partners.get(s);if(p){partners.delete(s);partners.delete(p);send(p,{type:"partner-left",message:msg});}}
+function match(s){dequeue(s);end(s,"Your partner moved on.");const div=s.division;
+ let p=null;
+ if(div==="Any division"){for(const [k,v] of waiting){if(v!==s&&v.readyState===WebSocket.OPEN){waiting.delete(k);p=v;break;}}}
+ else {const v=waiting.get(div);if(v&&v!==s&&v.readyState===WebSocket.OPEN){waiting.delete(div);p=v;}}
+ if(p){partners.set(s,p);partners.set(p,s);send(s,{type:"matched"});send(p,{type:"matched"});}
+ else {waiting.set(div,s);send(s,{type:"waiting",message:"Looking for someone to chat with…"});}
+}
+wss.on("connection",s=>{
+ s.division="Any division";
+ s.on("message",raw=>{let d;try{d=JSON.parse(raw)}catch{return}
+ if(d.type==="find"){s.division=valid.has(d.division)?d.division:"Any division";match(s);}
+ if(d.type==="skip"){end(s,"Your partner moved to the next person.");match(s);}
+ if(d.type==="message"){const t=typeof d.text==="string"?d.text.trim().slice(0,1000):"";if(t)send(partners.get(s),{type:"message",text:t});}
+ if(d.type==="leave"){dequeue(s);end(s);send(s,{type:"left"});}
+ });
+ s.on("close",()=>{dequeue(s);end(s);});
+});
+const timer=setInterval(()=>{for(const s of wss.clients){if(s.dead){s.terminate();continue;}s.dead=true;s.ping();}},30000);
+wss.on("connection",s=>{s.dead=false;s.on("pong",()=>s.dead=false);});
+server.listen(process.env.PORT||3000,()=>console.log("Golpo listening on port "+(process.env.PORT||3000)));
