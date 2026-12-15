@@ -26,4 +26,4 @@ wss.on("connection",s=>{
 });
 const timer=setInterval(()=>{for(const s of wss.clients){if(s.dead){s.terminate();continue;}s.dead=true;s.ping();}},30000);
 wss.on("connection",s=>{s.dead=false;s.on("pong",()=>s.dead=false);});
-server.listen(process.env.PORT||3000,()=>console.log("Golpo listening on port "+(process.env.PORT||3000)));
+server.listen(process.env.PORT || 3000, "0.0.0.0", () => console.log("Golpo listening on port " + (process.env.PORT || 3000)));
