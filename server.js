@@ -14,6 +14,21 @@ const valid = new Set(["Any division", "Dhaka", "Chattogram", "Rajshahi", "Khuln
 const waiting = new Map(), partners = new Map();
 const send = (s, o) => { if (s && s.readyState === WebSocket.OPEN) s.send(JSON.stringify(o)); };
 
+function getOnlineCount() {
+  let count = 0;
+  for (const client of wss.clients) {
+    if (client.readyState === WebSocket.OPEN) count++;
+  }
+  return count;
+}
+
+function broadcastOnline() {
+  const payload = JSON.stringify({ type: "online", count: getOnlineCount() });
+  for (const client of wss.clients) {
+    if (client.readyState === WebSocket.OPEN) client.send(payload);
+  }
+}
+
 function dequeue(s) {
   for (const [k, v] of waiting) {
     if (v === s) waiting.delete(k);
@@ -62,6 +77,11 @@ function match(s) {
 
 wss.on("connection", (s) => {
   s.division = "Any division";
+  s.dead = false;
+  s.on("pong", () => { s.dead = false; });
+  send(s, { type: "online", count: getOnlineCount() });
+  broadcastOnline();
+
   s.on("message", (raw) => {
     let d;
     try { d = JSON.parse(raw); } catch { return; }
@@ -83,9 +103,11 @@ wss.on("connection", (s) => {
       send(s, { type: "left" });
     }
   });
+
   s.on("close", () => {
     dequeue(s);
     end(s);
+    broadcastOnline();
   });
 });
 
@@ -96,10 +118,5 @@ const timer = setInterval(() => {
     s.ping();
   }
 }, 30000);
-
-wss.on("connection", (s) => {
-  s.dead = false;
-  s.on("pong", () => { s.dead = false; });
-});
 
 server.listen(process.env.PORT || 3000, "0.0.0.0", () => console.log("Golpo listening on port " + (process.env.PORT || 3000)));
