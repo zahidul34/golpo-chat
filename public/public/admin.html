@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Golpo — Admin Panel</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #0f172a;
+      color: #f8fafc;
+      min-height: 100dvh;
+      padding: 14px;
+    }
+    .wrap {
+      max-width: 960px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .card {
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 14px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    h1 { font-size: 1.35rem; color: #38bdf8; }
+    h2 { font-size: 1.05rem; color: #e2e8f0; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    input, button {
+      border-radius: 10px;
+      border: 1px solid #475569;
+      padding: 10px 12px;
+      font-size: 0.92rem;
+    }
+    input {
+      background: #0f172a;
+      color: #f8fafc;
+      flex: 1;
+      min-width: 160px;
+    }
+    button {
+      background: #0284c7;
+      color: #fff;
+      border: none;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button.secondary { background: #475569; }
+    button.danger { background: #dc2626; }
+    button.success { background: #16a34a; }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+      gap: 10px;
+    }
+    .stat {
+      background: #0f172a;
+      border: 1px solid #334155;
+      border-radius: 10px;
+      padding: 10px;
+    }
+    .stat-label { font-size: 0.78rem; color: #94a3b8; }
+    .stat-val { font-size: 1.25rem; font-weight: 700; color: #38bdf8; margin-top: 2px; }
+    .table-box { overflow-x: auto; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.85rem;
+    }
+    th, td {
+      text-align: left;
+      padding: 8px;
+      border-bottom: 1px solid #334155;
+      white-space: nowrap;
+    }
+    th { color: #94a3b8; font-weight: 600; }
+    .pill {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.76rem;
+      background: #0f172a;
+      border: 1px solid #334155;
+      color: #4ade80;
+    }
+    .msg { font-size: 0.85rem; color: #38bdf8; min-height: 18px; }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <div class="top">
+        <h1>Golpo Admin Controller</h1>
+        <button id="refreshBtn" class="secondary" type="button">Refresh Now</button>
+      </div>
+      <div class="row">
+        <input id="adminKeyInput" type="password" placeholder="Enter ADMIN_KEY..." />
+        <button id="loginBtn" type="button">Unlock Panel</button>
+      </div>
+      <div id="authMsg" class="msg">Enter the ADMIN_KEY configured on Render.</div>
+    </div>
+
+    <div id="panel" class="hidden">
+      <div class="card">
+        <h2>Live Traffic & Stats</h2>
+        <div class="grid">
+          <div class="stat"><div class="stat-label">Online Users</div><div id="sOnline" class="stat-val">0</div></div>
+          <div class="stat"><div class="stat-label">Active Chats</div><div id="sChats" class="stat-val">0</div></div>
+          <div class="stat"><div class="stat-label">Waiting</div><div id="sWaiting" class="stat-val">0</div></div>
+          <div class="stat"><div class="stat-label">Total Matches</div><div id="sMatches" class="stat-val">0</div></div>
+          <div class="stat"><div class="stat-label">Total Messages</div><div id="sMessages" class="stat-val">0</div></div>
+          <div class="stat"><div class="stat-label">Blocked IPs</div><div id="sBlocked" class="stat-val">0</div></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Notice / Ad Banner Control</h2>
+        <label class="row" style="cursor:pointer;">
+          <input id="noticeEnabled" type="checkbox" style="flex:0; min-width:auto; width:18px; height:18px;" />
+          <span>Show Notice / Ad Banner on main chat page</span>
+        </label>
+        <div class="row">
+          <input id="noticeBadge" type="text" placeholder="Badge (e.g. Sponsor / Notice)" maxlength="24" />
+          <input id="noticeText" type="text" placeholder="Banner message or ad text..." maxlength="240" />
+        </div>
+        <div class="row">
+          <input id="noticeLinkText" type="text" placeholder="Button/Link text (optional)" maxlength="40" />
+          <input id="noticeLinkUrl" type="url" placeholder="https://example.com (optional)" />
+          <button id="saveNoticeBtn" type="button">Save Banner</button>
+        </div>
+        <div id="noticeMsg" class="msg"></div>
+      </div>
+
+      <div class="card">
+        <h2>Ban / Unban by IP</h2>
+        <div class="row">
+          <input id="banIpInput" type="text" placeholder="Enter IP address to ban..." />
+          <button id="banIpBtn" class="danger" type="button">Ban IP</button>
+        </div>
+        <div id="blockedList" class="row"></div>
+      </div>
+
+      <div class="card">
+        <h2>Active Connections</h2>
+        <div class="table-box">
+          <table>
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>IP</th>
+                <th>Division</th>
+                <th>Gender</th>
+                <th>State</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody id="sessionsBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const adminKeyInput = document.getElementById("adminKeyInput");
+    const loginBtn = document.getElementById("loginBtn");
+    const refreshBtn = document.getElementById("refreshBtn");
+    const authMsg = document.getElementById("authMsg");
+    const panel = document.getElementById("panel");
+
+    const sOnline = document.getElementById("sOnline");
+    const sChats = document.getElementById("sChats");
+    const sWaiting = document.getElementById("sWaiting");
+    const sMatches = document.getElementById("sMatches");
+    const sMessages = document.getElementById("sMessages");
+    const sBlocked = document.getElementById("sBlocked");
+
+    const noticeEnabled = document.getElementById("noticeEnabled");
+    const noticeBadge = document.getElementById("noticeBadge");
+    const noticeText = document.getElementById("noticeText");
+    const noticeLinkText = document.getElementById("noticeLinkText");
+    const noticeLinkUrl = document.getElementById("noticeLinkUrl");
+    const saveNoticeBtn = document.getElementById("saveNoticeBtn");
+    const noticeMsg = document.getElementById("noticeMsg");
+
+    const banIpInput = document.getElementById("banIpInput");
+    const banIpBtn = document.getElementById("banIpBtn");
+    const blockedList = document.getElementById("blockedList");
+    const sessionsBody = document.getElementById("sessionsBody");
+
+    let adminKey = sessionStorage.getItem("golpo_admin_key") || "";
+    let pollTimer = null;
+    let noticeDirty = false;
+
+    if (adminKey) {
+      adminKeyInput.value = adminKey;
+    }
+
+    [noticeEnabled, noticeBadge, noticeText, noticeLinkText, noticeLinkUrl].forEach((el) => {
+      el.addEventListener("input", () => { noticeDirty = true; });
+      el.addEventListener("change", () => { noticeDirty = true; });
+    });
+
+    async function adminFetch(url, options = {}) {
+      const res = await fetch(url, {
+        ...options,
+        headers: {
+          "Content-Type": "application/json",
+          "x-admin-key": adminKey,
+          ...(options.headers || {})
+        }
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) {
+        throw new Error(data.error || `Request failed (${res.status})`);
+      }
+      return data;
+    }
+
+    function renderOverview(data) {
+      sOnline.textContent = data.stats.activeConnections;
+      sChats.textContent = data.stats.activeChats;
+      sWaiting.textContent = data.stats.waitingCount;
+      sMatches.textContent = data.stats.totalMatches;
+      sMessages.textContent = data.stats.totalMessages;
+      sBlocked.textContent = data.stats.blockedIpCount;
+
+      if (!noticeDirty && data.notice) {
+        noticeEnabled.checked = Boolean(data.notice.enabled);
+        noticeBadge.value = data.notice.badge || "";
+        noticeText.value = data.notice.text || "";
+        noticeLinkText.value = data.notice.linkText || "";
+        noticeLinkUrl.value = data.notice.linkUrl || "";
+      }
+
+      blockedList.innerHTML = "";
+      if (!data.blockedIps || data.blockedIps.length === 0) {
+        const span = document.createElement("span");
+        span.style.color = "#94a3b8";
+        span.style.fontSize = "0.85rem";
+        span.textContent = "No blocked IPs right now.";
+        blockedList.appendChild(span);
+      } else {
+        for (const ip of data.blockedIps) {
+          const item = document.createElement("div");
+          item.className = "row";
+          const pill = document.createElement("span");
+          pill.className = "pill";
+          pill.style.color = "#f87171";
+          pill.textContent = ip;
+
+          const unbanBtn = document.createElement("button");
+          unbanBtn.className = "success";
+          unbanBtn.type = "button";
+          unbanBtn.textContent = "Unban";
+          unbanBtn.addEventListener("click", () => unbanIp(ip));
+
+          item.appendChild(pill);
+          item.appendChild(unbanBtn);
+          blockedList.appendChild(item);
+        }
+      }
+
+      sessionsBody.innerHTML = "";
+      for (const s of data.sessions || []) {
+        const tr = document.createElement("tr");
+
+        const tdId = document.createElement("td");
+        tdId.textContent = s.id;
+
+        const tdIp = document.createElement("td");
+        tdIp.textContent = s.ip;
+
+        const tdDiv = document.createElement("td");
+        tdDiv.textContent = s.division;
+
+        const tdGen = document.createElement("td");
+        tdGen.textContent = s.gender;
+
+        const tdState = document.createElement("td");
+        const badge = document.createElement("span");
+        badge.className = "pill";
+        badge.textContent = s.state;
+        tdState.appendChild(badge);
+
+        const tdAct = document.createElement("td");
+        const btn = document.createElement("button");
+        btn.className = "danger";
+        btn.type = "button";
+        btn.style.padding = "6px 10px";
+        btn.style.fontSize = "0.8rem";
+        btn.textContent = "Ban";
+        btn.addEventListener("click", () => banIp(s.ip));
+        tdAct.appendChild(btn);
+
+        tr.appendChild(tdId);
+        tr.appendChild(tdIp);
+        tr.appendChild(tdDiv);
+        tr.appendChild(tdGen);
+        tr.appendChild(tdState);
+        tr.appendChild(tdAct);
+        sessionsBody.appendChild(tr);
+      }
+    }
+
+    async function loadOverview() {
+      if (!adminKey) return;
+      try {
+        const data = await adminFetch("/api/admin/overview");
+        panel.classList.remove("hidden");
+        authMsg.textContent = "Connected to admin panel.";
+        renderOverview(data);
+      } catch (err) {
+        panel.classList.add("hidden");
+        authMsg.textContent = err.message;
+      }
+    }
+
+    async function banIp(ip) {
+      if (!ip) return;
+      try {
+        await adminFetch("/api/admin/ban", {
+          method: "POST",
+          body: JSON.stringify({ ip })
+        });
+        await loadOverview();
+      } catch (err) {
+        alert(err.message);
+      }
+    }
+
+    async function unbanIp(ip) {
+      if (!ip) return;
+      try {
+        await adminFetch("/api/admin/unban", {
+          method: "POST",
+          body: JSON.stringify({ ip })
+        });
+        await loadOverview();
+      } catch (err) {
+        alert(err.message);
+      }
+    }
+
+    loginBtn.addEventListener("click", async () => {
+      adminKey = adminKeyInput.value.trim();
+      sessionStorage.setItem("golpo_admin_key", adminKey);
+      await loadOverview();
+      clearInterval(pollTimer);
+      pollTimer = setInterval(loadOverview, 4000);
+    });
+
+    refreshBtn.addEventListener("click", loadOverview);
+
+    banIpBtn.addEventListener("click", async () => {
+      const ip = banIpInput.value.trim();
+      if (!ip) return;
+      await banIp(ip);
+      banIpInput.value = "";
+    });
+
+    saveNoticeBtn.addEventListener("click", async () => {
+      noticeMsg.textContent = "Saving...";
+      try {
+        await adminFetch("/api/admin/notice", {
+          method: "POST",
+          body: JSON.stringify({
+            enabled: noticeEnabled.checked,
+            badge: noticeBadge.value,
+            text: noticeText.value,
+            linkText: noticeLinkText.value,
+            linkUrl: noticeLinkUrl.value
+          })
+        });
+        noticeDirty = false;
+        noticeMsg.textContent = "Banner updated live!";
+        setTimeout(() => { noticeMsg.textContent = ""; }, 2500);
+      } catch (err) {
+        noticeMsg.textContent = err.message;
+      }
+    });
+
+    if (adminKey) {
+      loadOverview();
+      pollTimer = setInterval(loadOverview, 4000);
+    }
+  </script>
+</body>
+</html>
