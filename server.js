@@ -10,9 +10,25 @@ const wss = new WebSocket.Server({ server });
 app.use(express.static(path.join(__dirname, "public")));
 app.get("/health", (_, res) => res.json({ ok: true }));
 
-const valid = new Set(["Any division", "Dhaka", "Chattogram", "Rajshahi", "Khulna", "Barishal", "Sylhet", "Rangpur", "Mymensingh"]);
-const waiting = new Map(), partners = new Map();
-const send = (s, o) => { if (s && s.readyState === WebSocket.OPEN) s.send(JSON.stringify(o)); };
+const validDivisions = new Set([
+  "Any division",
+  "Dhaka",
+  "Chattogram",
+  "Rajshahi",
+  "Khulna",
+  "Barishal",
+  "Sylhet",
+  "Rangpur",
+  "Mymensingh"
+]);
+
+const validGenders = new Set(["Any gender", "Male", "Female"]);
+
+const waiting = new Set();
+const partners = new Map();
+const send = (s, o) => {
+  if (s && s.readyState === WebSocket.OPEN) s.send(JSON.stringify(o));
+};
 
 let msgSeq = 1;
 
@@ -28,9 +44,7 @@ function broadcastOnline() {
 }
 
 function dequeue(s) {
-  for (const [k, v] of waiting) {
-    if (v === s) waiting.delete(k);
-  }
+  waiting.delete(s);
 }
 
 function end(s, msg = "Your chat partner left.") {
@@ -42,39 +56,61 @@ function end(s, msg = "Your chat partner left.") {
   }
 }
 
+function divisionMatches(aDiv, bDiv) {
+  return aDiv === "Any division" || bDiv === "Any division" || aDiv === bDiv;
+}
+
+function genderMatches(aGen, bGen) {
+  return aGen === "Any gender" || bGen === "Any gender" || aGen === bGen;
+}
+
+function isCompatible(a, b) {
+  return (
+    a !== b &&
+    a.readyState === WebSocket.OPEN &&
+    b.readyState === WebSocket.OPEN &&
+    divisionMatches(a.division, b.division) &&
+    genderMatches(a.gender, b.gender)
+  );
+}
+
 function match(s) {
   dequeue(s);
   end(s, "Your partner moved on.");
-  const div = s.division;
-  let p = null;
-  if (div === "Any division") {
-    for (const [k, v] of waiting) {
-      if (v !== s && v.readyState === WebSocket.OPEN) {
-        waiting.delete(k);
-        p = v;
-        break;
-      }
-    }
-  } else {
-    const v = waiting.get(div);
-    if (v && v !== s && v.readyState === WebSocket.OPEN) {
-      waiting.delete(div);
-      p = v;
+
+  let found = null;
+  for (const candidate of waiting) {
+    if (isCompatible(s, candidate)) {
+      found = candidate;
+      break;
     }
   }
-  if (p) {
-    partners.set(s, p);
-    partners.set(p, s);
-    send(s, { type: "matched" });
-    send(p, { type: "matched" });
+
+  if (found) {
+    waiting.delete(found);
+    partners.set(s, found);
+    partners.set(found, s);
+
+    send(s, {
+      type: "matched",
+      partner: { division: found.division, gender: found.gender }
+    });
+    send(found, {
+      type: "matched",
+      partner: { division: s.division, gender: s.gender }
+    });
   } else {
-    waiting.set(div, s);
-    send(s, { type: "waiting", message: "Looking for someone to chat with..." });
+    waiting.add(s);
+    send(s, {
+      type: "waiting",
+      message: `Searching (${s.division} • ${s.gender})...`
+    });
   }
 }
 
 wss.on("connection", (s) => {
   s.division = "Any division";
+  s.gender = "Any gender";
   s.dead = false;
   s.on("pong", () => { s.dead = false; });
   broadcastOnline();
@@ -84,7 +120,8 @@ wss.on("connection", (s) => {
     try { d = JSON.parse(raw); } catch { return; }
 
     if (d.type === "find") {
-      s.division = valid.has(d.division) ? d.division : "Any division";
+      s.division = validDivisions.has(d.division) ? d.division : "Any division";
+      s.gender = validGenders.has(d.gender) ? d.gender : "Any gender";
       match(s);
     }
 
