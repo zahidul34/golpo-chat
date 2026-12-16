@@ -105,7 +105,8 @@ wss.on("connection", (s) => {
       const partner = partners.get(s);
       if (t && partner) {
         const msgId = `m_${Date.now()}_${msgSeq++}`;
-        send(s, { type: "sent", id: msgId });
+        const localKey = typeof d.localKey === "string" ? d.localKey : null;
+        send(s, { type: "sent", id: msgId, localKey });
         send(partner, { type: "message", id: msgId, text: t });
       }
     }
