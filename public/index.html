@@ -63,6 +63,7 @@
       color: #94a3b8;
       border-color: #334155;
     }
+    .filters { display: flex; gap: 8px; flex-wrap: wrap; }
     .controls { display: flex; gap: 8px; flex-wrap: wrap; }
     select, button, input {
       border-radius: 10px;
@@ -70,7 +71,7 @@
       font-size: 0.95rem;
       padding: 10px 12px;
     }
-    select { background: #0f172a; color: #f8fafc; flex: 1; min-width: 140px; }
+    select { background: #0f172a; color: #f8fafc; flex: 1; min-width: 135px; }
     button { cursor: pointer; font-weight: 600; background: #0284c7; color: #fff; border: none; }
     button.secondary { background: #475569; }
     button.danger { background: #dc2626; }
@@ -84,7 +85,7 @@
     }
     .messages {
       flex: 1;
-      min-height: 280px;
+      min-height: 260px;
       overflow-y: auto;
       background: #0f172a;
       border: 1px solid #334155;
@@ -143,7 +144,7 @@
       </div>
     </div>
 
-    <div class="controls">
+    <div class="filters">
       <select id="division">
         <option value="Any division">Any division</option>
         <option value="Dhaka">Dhaka</option>
@@ -155,12 +156,20 @@
         <option value="Rangpur">Rangpur</option>
         <option value="Mymensingh">Mymensingh</option>
       </select>
+      <select id="gender">
+        <option value="Any gender">Any gender</option>
+        <option value="Male">Male</option>
+        <option value="Female">Female</option>
+      </select>
+    </div>
+
+    <div class="controls">
       <button id="startBtn">Start chatting</button>
       <button id="skipBtn" class="secondary" disabled>Skip</button>
       <button id="leaveBtn" class="danger" disabled>Leave</button>
     </div>
 
-    <div id="status" class="status">Select a division and tap Start chatting.</div>
+    <div id="status" class="status">Select division and gender, then tap Start chatting.</div>
     <div id="messages" class="messages"></div>
     <div id="typing" class="typing"></div>
 
@@ -175,6 +184,7 @@
     const ws = new WebSocket(`${proto}//${location.host}`);
 
     const divisionEl = document.getElementById("division");
+    const genderEl = document.getElementById("gender");
     const onlineCountEl = document.getElementById("onlineCount");
     const soundBtn = document.getElementById("soundBtn");
     const startBtn = document.getElementById("startBtn");
@@ -361,8 +371,12 @@
       resetChatThread();
       leaveBtn.disabled = false;
       setChatEnabled(false);
-      statusEl.textContent = "Searching for a partner...";
-      ws.send(JSON.stringify({ type: "find", division: divisionEl.value }));
+      statusEl.textContent = `Searching (${divisionEl.value} • ${genderEl.value})...`;
+      ws.send(JSON.stringify({
+        type: "find",
+        division: divisionEl.value,
+        gender: genderEl.value
+      }));
     });
 
     skipBtn.addEventListener("click", () => {
@@ -408,8 +422,11 @@
         pendingSeenIds.clear();
         setChatEnabled(true);
         leaveBtn.disabled = false;
-        statusEl.textContent = "Connected with a random stranger!";
-        addSystemMsg("Connected! Say hello.");
+        const pInfo = data.partner
+          ? ` (${data.partner.gender} • ${data.partner.division})`
+          : "";
+        statusEl.textContent = `Connected with a random stranger${pInfo}!`;
+        addSystemMsg(`Connected${pInfo}! Say hello.`);
       } else if (data.type === "typing") {
         if (matched) setTypingIndicator(Boolean(data.isTyping));
       } else if (data.type === "sent") {
