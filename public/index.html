@@ -33,8 +33,14 @@
       align-items: center;
       justify-content: space-between;
       gap: 8px;
+      flex-wrap: wrap;
     }
     h1 { font-size: 1.4rem; color: #38bdf8; }
+    .top-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
     .online-box {
       background: #0f172a;
       border: 1px solid #334155;
@@ -43,6 +49,19 @@
       border-radius: 999px;
       font-size: 0.85rem;
       font-weight: 600;
+    }
+    .sound-btn {
+      background: #0f172a;
+      border: 1px solid #475569;
+      color: #e2e8f0;
+      padding: 6px 11px;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      font-weight: 600;
+    }
+    .sound-btn.muted {
+      color: #94a3b8;
+      border-color: #334155;
     }
     .controls { display: flex; gap: 8px; flex-wrap: wrap; }
     select, button, input {
@@ -75,147 +94,19 @@
       flex-direction: column;
       gap: 8px;
     }
-    .msg {
+    .msg-wrap {
+      display: flex;
+      flex-direction: column;
       max-width: 82%;
+      gap: 2px;
+    }
+    .msg-wrap.me-wrap { align-self: flex-end; align-items: flex-end; }
+    .msg-wrap.them-wrap { align-self: flex-start; align-items: flex-start; }
+    .msg {
       padding: 10px 13px;
       border-radius: 12px;
       line-height: 1.45;
       word-break: break-word;
     }
-    .me { align-self: flex-end; background: #0284c7; color: #fff; }
-    .them { align-self: flex-start; background: #334155; color: #f8fafc; }
-    .system { align-self: center; background: transparent; color: #94a3b8; font-size: 0.85rem; }
-    .composer { display: flex; gap: 8px; }
-    input { flex: 1; background: #0f172a; color: #f8fafc; }
-  </style>
-</head>
-<body>
-  <div class="app">
-    <div class="top">
-      <h1>Golpo</h1>
-      <div id="onlineCount" class="online-box">0 online</div>
-    </div>
-
-    <div class="controls">
-      <select id="division">
-        <option value="Any division">Any division</option>
-        <option value="Dhaka">Dhaka</option>
-        <option value="Chattogram">Chattogram</option>
-        <option value="Rajshahi">Rajshahi</option>
-        <option value="Khulna">Khulna</option>
-        <option value="Barishal">Barishal</option>
-        <option value="Sylhet">Sylhet</option>
-        <option value="Rangpur">Rangpur</option>
-        <option value="Mymensingh">Mymensingh</option>
-      </select>
-      <button id="startBtn">Start chatting</button>
-      <button id="skipBtn" class="secondary" disabled>Skip</button>
-      <button id="leaveBtn" class="danger" disabled>Leave</button>
-    </div>
-
-    <div id="status" class="status">Select a division and tap Start chatting.</div>
-    <div id="messages" class="messages"></div>
-
-    <form id="form" class="composer">
-      <input id="input" type="text" maxlength="1000" placeholder="Type a message..." disabled autocomplete="off" />
-      <button id="sendBtn" type="submit" disabled>Send</button>
-    </form>
-  </div>
-
-  <script>
-    const proto = location.protocol === "https:" ? "wss:" : "ws:";
-    const ws = new WebSocket(`${proto}//${location.host}`);
-
-    const divisionEl = document.getElementById("division");
-    const onlineCountEl = document.getElementById("onlineCount");
-    const startBtn = document.getElementById("startBtn");
-    const skipBtn = document.getElementById("skipBtn");
-    const leaveBtn = document.getElementById("leaveBtn");
-    const statusEl = document.getElementById("status");
-    const messagesEl = document.getElementById("messages");
-    const formEl = document.getElementById("form");
-    const inputEl = document.getElementById("input");
-    const sendBtn = document.getElementById("sendBtn");
-
-    let matched = false;
-
-    function addMsg(text, cls) {
-      const div = document.createElement("div");
-      div.className = `msg ${cls}`;
-      div.textContent = text;
-      messagesEl.appendChild(div);
-      messagesEl.scrollTop = messagesEl.scrollHeight;
-    }
-
-    function setChatEnabled(enabled) {
-      matched = enabled;
-      inputEl.disabled = !enabled;
-      sendBtn.disabled = !enabled;
-      skipBtn.disabled = !enabled;
-      if (enabled) inputEl.focus();
-    }
-
-    startBtn.addEventListener("click", () => {
-      messagesEl.innerHTML = "";
-      leaveBtn.disabled = false;
-      setChatEnabled(false);
-      statusEl.textContent = "Searching for a partner...";
-      ws.send(JSON.stringify({ type: "find", division: divisionEl.value }));
-    });
-
-    skipBtn.addEventListener("click", () => {
-      if (!matched) return;
-      setChatEnabled(false);
-      statusEl.textContent = "Skipping to next person...";
-      ws.send(JSON.stringify({ type: "skip" }));
-    });
-
-    leaveBtn.addEventListener("click", () => {
-      ws.send(JSON.stringify({ type: "leave" }));
-      setChatEnabled(false);
-      leaveBtn.disabled = true;
-      statusEl.textContent = "You left the chat.";
-      addMsg("You left the chat.", "system");
-    });
-
-    formEl.addEventListener("submit", (e) => {
-      e.preventDefault();
-      if (!matched) return;
-      const text = inputEl.value.trim();
-      if (!text) return;
-      ws.send(JSON.stringify({ type: "message", text }));
-      addMsg(text, "me");
-      inputEl.value = "";
-    });
-
-    ws.addEventListener("message", (event) => {
-      let data;
-      try { data = JSON.parse(event.data); } catch { return; }
-
-      if (data.type === "online") {
-        onlineCountEl.textContent = `${Number(data.count) || 0} online`;
-      } else if (data.type === "waiting") {
-        setChatEnabled(false);
-        statusEl.textContent = data.message || "Looking for someone to chat with...";
-      } else if (data.type === "matched") {
-        setChatEnabled(true);
-        leaveBtn.disabled = false;
-        statusEl.textContent = "Connected with a random stranger!";
-        addMsg("Connected! Say hello.", "system");
-      } else if (data.type === "message") {
-        addMsg(data.text, "them");
-      } else if (data.type === "left") {
-        setChatEnabled(false);
-        statusEl.textContent = data.message || "Chat ended.";
-        addMsg(data.message || "Chat ended.", "system");
-      }
-    });
-
-    ws.addEventListener("close", () => {
-      setChatEnabled(false);
-      leaveBtn.disabled = true;
-      statusEl.textContent = "Connection closed. Refresh to reconnect.";
-    });
-  </script>
-</body>
-</html>
+    .me { background: #0284c7; color: #fff; }
+    .them { background: #33415
