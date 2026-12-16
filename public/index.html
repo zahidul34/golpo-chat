@@ -109,4 +109,340 @@
       word-break: break-word;
     }
     .me { background: #0284c7; color: #fff; }
-    .them { background: #33415
+    .them { background: #334155; color: #f8fafc; }
+    .receipt {
+      font-size: 0.75rem;
+      color: #94a3b8;
+      padding: 0 4px;
+    }
+    .receipt.seen { color: #38bdf8; }
+    .system {
+      align-self: center;
+      background: transparent;
+      color: #94a3b8;
+      font-size: 0.85rem;
+      padding: 4px 8px;
+    }
+    .typing {
+      min-height: 18px;
+      font-size: 0.82rem;
+      color: #38bdf8;
+      padding: 0 4px;
+    }
+    .composer { display: flex; gap: 8px; }
+    input { flex: 1; background: #0f172a; color: #f8fafc; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="top">
+      <h1>Golpo</h1>
+      <div class="top-right">
+        <button id="soundBtn" type="button" class="sound-btn">Sound: On</button>
+        <div id="onlineCount" class="online-box">0 online</div>
+      </div>
+    </div>
+
+    <div class="controls">
+      <select id="division">
+        <option value="Any division">Any division</option>
+        <option value="Dhaka">Dhaka</option>
+        <option value="Chattogram">Chattogram</option>
+        <option value="Rajshahi">Rajshahi</option>
+        <option value="Khulna">Khulna</option>
+        <option value="Barishal">Barishal</option>
+        <option value="Sylhet">Sylhet</option>
+        <option value="Rangpur">Rangpur</option>
+        <option value="Mymensingh">Mymensingh</option>
+      </select>
+      <button id="startBtn">Start chatting</button>
+      <button id="skipBtn" class="secondary" disabled>Skip</button>
+      <button id="leaveBtn" class="danger" disabled>Leave</button>
+    </div>
+
+    <div id="status" class="status">Select a division and tap Start chatting.</div>
+    <div id="messages" class="messages"></div>
+    <div id="typing" class="typing"></div>
+
+    <form id="form" class="composer">
+      <input id="input" type="text" maxlength="1000" placeholder="Type a message..." disabled autocomplete="off" />
+      <button id="sendBtn" type="submit" disabled>Send</button>
+    </form>
+  </div>
+
+  <script>
+    const proto = location.protocol === "https:" ? "wss:" : "ws:";
+    const ws = new WebSocket(`${proto}//${location.host}`);
+
+    const divisionEl = document.getElementById("division");
+    const onlineCountEl = document.getElementById("onlineCount");
+    const soundBtn = document.getElementById("soundBtn");
+    const startBtn = document.getElementById("startBtn");
+    const skipBtn = document.getElementById("skipBtn");
+    const leaveBtn = document.getElementById("leaveBtn");
+    const statusEl = document.getElementById("status");
+    const messagesEl = document.getElementById("messages");
+    const typingEl = document.getElementById("typing");
+    const formEl = document.getElementById("form");
+    const inputEl = document.getElementById("input");
+    const sendBtn = document.getElementById("sendBtn");
+
+    let matched = false;
+    let soundEnabled = true;
+    let audioCtx = null;
+    let typingSent = false;
+    let typingStopTimer = null;
+    const myMsgReceipts = new Map();
+    const pendingSeenIds = new Set();
+
+    function ensureAudio() {
+      if (!soundEnabled) return null;
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return null;
+      if (!audioCtx) audioCtx = new Ctx();
+      if (audioCtx.state === "suspended") {
+        audioCtx.resume().catch(() => {});
+      }
+      return audioCtx;
+    }
+
+    function playNotifySound() {
+      if (!soundEnabled) return;
+      try {
+        const ctx = ensureAudio();
+        if (!ctx || ctx.state !== "running") return;
+        const now = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(740, now);
+        osc.frequency.exponentialRampToValueAtTime(980, now + 0.09);
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.exponentialRampToValueAtTime(0.12, now + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.16);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.17);
+      } catch {}
+    }
+
+    document.addEventListener("pointerdown", () => {
+      if (soundEnabled) ensureAudio();
+    }, { passive: true });
+
+    soundBtn.addEventListener("click", () => {
+      soundEnabled = !soundEnabled;
+      soundBtn.textContent = soundEnabled ? "Sound: On" : "Sound: Off";
+      soundBtn.classList.toggle("muted", !soundEnabled);
+      if (soundEnabled) {
+        ensureAudio();
+        playNotifySound();
+      }
+    });
+
+    function setTypingIndicator(isTyping) {
+      typingEl.textContent = isTyping ? "Typing..." : "";
+    }
+
+    function sendTypingState(isTyping) {
+      if (!matched || ws.readyState !== WebSocket.OPEN) return;
+      ws.send(JSON.stringify({ type: "typing", isTyping }));
+    }
+
+    function stopTypingNow() {
+      clearTimeout(typingStopTimer);
+      if (typingSent) {
+        typingSent = false;
+        sendTypingState(false);
+      }
+    }
+
+    function flushSeen() {
+      if (!matched || pendingSeenIds.size === 0 || ws.readyState !== WebSocket.OPEN) return;
+      const ids = Array.from(pendingSeenIds);
+      pendingSeenIds.clear();
+      ws.send(JSON.stringify({ type: "seen", ids }));
+    }
+
+    function queueSeen(id) {
+      if (!id) return;
+      pendingSeenIds.add(id);
+      if (!document.hidden) {
+        flushSeen();
+      }
+    }
+
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) flushSeen();
+    });
+    window.addEventListener("focus", flushSeen);
+
+    function addSystemMsg(text) {
+      const div = document.createElement("div");
+      div.className = "system";
+      div.textContent = text;
+      messagesEl.appendChild(div);
+      messagesEl.scrollTop = messagesEl.scrollHeight;
+    }
+
+    function addMyMsg(text, localKey) {
+      const wrap = document.createElement("div");
+      wrap.className = "msg-wrap me-wrap";
+
+      const bubble = document.createElement("div");
+      bubble.className = "msg me";
+      bubble.textContent = text;
+
+      const receipt = document.createElement("div");
+      receipt.className = "receipt";
+      receipt.textContent = "Sending...";
+
+      wrap.appendChild(bubble);
+      wrap.appendChild(receipt);
+      messagesEl.appendChild(wrap);
+      messagesEl.scrollTop = messagesEl.scrollHeight;
+
+      myMsgReceipts.set(localKey, receipt);
+    }
+
+    function addThemMsg(text, msgId) {
+      const wrap = document.createElement("div");
+      wrap.className = "msg-wrap them-wrap";
+
+      const bubble = document.createElement("div");
+      bubble.className = "msg them";
+      bubble.textContent = text;
+
+      wrap.appendChild(bubble);
+      messagesEl.appendChild(wrap);
+      messagesEl.scrollTop = messagesEl.scrollHeight;
+
+      setTypingIndicator(false);
+      playNotifySound();
+      queueSeen(msgId);
+    }
+
+    function resetChatThread() {
+      messagesEl.innerHTML = "";
+      myMsgReceipts.clear();
+      pendingSeenIds.clear();
+      setTypingIndicator(false);
+      stopTypingNow();
+    }
+
+    function setChatEnabled(enabled) {
+      matched = enabled;
+      inputEl.disabled = !enabled;
+      sendBtn.disabled = !enabled;
+      skipBtn.disabled = !enabled;
+      if (!enabled) {
+        setTypingIndicator(false);
+        stopTypingNow();
+      } else {
+        inputEl.focus();
+      }
+    }
+
+    inputEl.addEventListener("input", () => {
+      if (!matched) return;
+      if (!typingSent) {
+        typingSent = true;
+        sendTypingState(true);
+      }
+      clearTimeout(typingStopTimer);
+      typingStopTimer = setTimeout(() => {
+        typingSent = false;
+        sendTypingState(false);
+      }, 1200);
+    });
+
+    startBtn.addEventListener("click", () => {
+      resetChatThread();
+      leaveBtn.disabled = false;
+      setChatEnabled(false);
+      statusEl.textContent = "Searching for a partner...";
+      ws.send(JSON.stringify({ type: "find", division: divisionEl.value }));
+    });
+
+    skipBtn.addEventListener("click", () => {
+      if (!matched) return;
+      stopTypingNow();
+      setChatEnabled(false);
+      statusEl.textContent = "Skipping to next person...";
+      ws.send(JSON.stringify({ type: "skip" }));
+    });
+
+    leaveBtn.addEventListener("click", () => {
+      stopTypingNow();
+      ws.send(JSON.stringify({ type: "leave" }));
+      setChatEnabled(false);
+      leaveBtn.disabled = true;
+      statusEl.textContent = "You left the chat.";
+      addSystemMsg("You left the chat.");
+    });
+
+    formEl.addEventListener("submit", (e) => {
+      e.preventDefault();
+      if (!matched) return;
+      const text = inputEl.value.trim();
+      if (!text) return;
+      stopTypingNow();
+      const localKey = `local_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+      addMyMsg(text, localKey);
+      ws.send(JSON.stringify({ type: "message", text, localKey }));
+      inputEl.value = "";
+    });
+
+    ws.addEventListener("message", (event) => {
+      let data;
+      try { data = JSON.parse(event.data); } catch { return; }
+
+      if (data.type === "online") {
+        onlineCountEl.textContent = `${Number(data.count) || 0} online`;
+      } else if (data.type === "waiting") {
+        setChatEnabled(false);
+        statusEl.textContent = data.message || "Looking for someone to chat with...";
+      } else if (data.type === "matched") {
+        myMsgReceipts.clear();
+        pendingSeenIds.clear();
+        setChatEnabled(true);
+        leaveBtn.disabled = false;
+        statusEl.textContent = "Connected with a random stranger!";
+        addSystemMsg("Connected! Say hello.");
+      } else if (data.type === "typing") {
+        if (matched) setTypingIndicator(Boolean(data.isTyping));
+      } else if (data.type === "sent") {
+        const receipt = myMsgReceipts.get(data.localKey);
+        if (receipt && receipt.textContent === "Sending...") {
+          receipt.textContent = "Sent";
+          myMsgReceipts.delete(data.localKey);
+          if (data.id) myMsgReceipts.set(data.id, receipt);
+        }
+      } else if (data.type === "message") {
+        addThemMsg(data.text, data.id);
+      } else if (data.type === "seen") {
+        if (Array.isArray(data.ids)) {
+          for (const id of data.ids) {
+            const receipt = myMsgReceipts.get(id);
+            if (receipt) {
+              receipt.textContent = "Seen";
+              receipt.classList.add("seen");
+            }
+          }
+        }
+      } else if (data.type === "left") {
+        setChatEnabled(false);
+        statusEl.textContent = data.message || "Chat ended.";
+        addSystemMsg(data.message || "Chat ended.");
+      }
+    });
+
+    ws.addEventListener("close", () => {
+      setChatEnabled(false);
+      leaveBtn.disabled = true;
+      statusEl.textContent = "Connection closed. Refresh to reconnect.";
+    });
+  </script>
+</body>
+</html>
