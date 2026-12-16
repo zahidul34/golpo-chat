@@ -14,6 +14,8 @@ const valid = new Set(["Any division", "Dhaka", "Chattogram", "Rajshahi", "Khuln
 const waiting = new Map(), partners = new Map();
 const send = (s, o) => { if (s && s.readyState === WebSocket.OPEN) s.send(JSON.stringify(o)); };
 
+let msgSeq = 1;
+
 function broadcastOnline() {
   let count = 0;
   for (const client of wss.clients) {
@@ -80,18 +82,42 @@ wss.on("connection", (s) => {
   s.on("message", (raw) => {
     let d;
     try { d = JSON.parse(raw); } catch { return; }
+
     if (d.type === "find") {
       s.division = valid.has(d.division) ? d.division : "Any division";
       match(s);
     }
+
     if (d.type === "skip") {
       end(s, "Your partner moved to the next person.");
       match(s);
     }
+
+    if (d.type === "typing") {
+      const partner = partners.get(s);
+      if (partner) {
+        send(partner, { type: "typing", isTyping: Boolean(d.isTyping) });
+      }
+    }
+
     if (d.type === "message") {
       const t = typeof d.text === "string" ? d.text.trim().slice(0, 1000) : "";
-      if (t) send(partners.get(s), { type: "message", text: t });
+      const partner = partners.get(s);
+      if (t && partner) {
+        const msgId = `m_${Date.now()}_${msgSeq++}`;
+        send(s, { type: "sent", id: msgId });
+        send(partner, { type: "message", id: msgId, text: t });
+      }
     }
+
+    if (d.type === "seen") {
+      const partner = partners.get(s);
+      const ids = Array.isArray(d.ids) ? d.ids.filter((x) => typeof x === "string").slice(0, 50) : [];
+      if (partner && ids.length > 0) {
+        send(partner, { type: "seen", ids });
+      }
+    }
+
     if (d.type === "leave") {
       dequeue(s);
       end(s);
